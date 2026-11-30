@@ -3,6 +3,21 @@
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 结构，
 版本号按 [语义化版本](https://semver.org/lang/zh-CN/) 管理。
 
+## [0.3.1] - 2026-11-30
+
+### Fixed
+- `warp.ps1 check` 在 Docker 守护进程未运行时整段中断，第 5 段 hosts 检查从未输出。
+  根因：`$ErrorActionPreference = 'Stop'` 下，native command 写入 stderr 会被转成终止性的
+  `NativeCommandError`，`*>` 与 `2>$null` 均无法拦截。
+- 新增 `lib.ps1` 的 `Invoke-YushangNative`：统一经 `cmd.exe /c` 执行并把 stderr 合流到
+  stdout，返回 `Output` 与 `ExitCode`，不抛异常。
+- 改造覆盖 `warp.ps1` 的 warp-cli / WSL / Docker 全部外部调用，以及 `lib.ps1` 的
+  `Get-YushangEgress`、`Get-YushangWslDists`。
+
+### Changed
+- 测试新增 `native command capture` 三例（非零退出码、stderr 合流、可执行文件缺失）。
+- 测试总数 26：本地 26 passed / 0 skipped；模拟 GitHub Actions 24 passed / 2 skipped。
+
 ## [0.3.0] - 2026-11-30
 
 ### Added

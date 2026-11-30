@@ -205,6 +205,42 @@ Describe 'bootstrap orchestration' {
     }
 }
 
+Describe 'native command capture' {
+    It 'returns the exit code without throwing under Stop preference' {
+        $yushangOld = $ErrorActionPreference
+        $ErrorActionPreference = 'Stop'
+        try {
+            $yushangR = Invoke-YushangNative 'cmd.exe /c exit 7'
+        } finally {
+            $ErrorActionPreference = $yushangOld
+        }
+        $yushangR.ExitCode | Should -Be 7
+    }
+
+    It 'merges stderr into output instead of raising NativeCommandError' {
+        $yushangOld = $ErrorActionPreference
+        $ErrorActionPreference = 'Stop'
+        try {
+            $yushangR = Invoke-YushangNative 'cmd.exe /c "echo boom 1>&2"'
+        } finally {
+            $ErrorActionPreference = $yushangOld
+        }
+        $yushangR.Output | Should -Match 'boom'
+        $yushangR.ExitCode | Should -Be 0
+    }
+
+    It 'survives a missing executable' {
+        $yushangOld = $ErrorActionPreference
+        $ErrorActionPreference = 'Stop'
+        try {
+            $yushangR = Invoke-YushangNative 'yushang_no_such_binary_12345'
+        } finally {
+            $ErrorActionPreference = $yushangOld
+        }
+        $yushangR.ExitCode | Should -Not -Be 0
+    }
+}
+
 Describe 'uninstall dry-run' {
     BeforeAll {
         $script:YushangUnAppData = Join-Path $env:TEMP ('yushang-ua-' + [guid]::NewGuid().ToString('N'))

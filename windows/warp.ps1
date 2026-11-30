@@ -35,10 +35,10 @@ switch ($Action) {
         $yushangCli = Get-YushangRequiredCli
         if (-not $yushangCli) { exit 1 }
         Write-Host '[yushang-egress] connecting WARP ...' -ForegroundColor Cyan
-        & $yushangCli connect | Out-Null
-        if ($LASTEXITCODE -ne 0) { Write-Host ('connect failed, exit={0}' -f $LASTEXITCODE) -ForegroundColor Red }
+        $yushangConn = Invoke-YushangNative ('"{0}" connect' -f $yushangCli)
+        if ($yushangConn.ExitCode -ne 0) { Write-Host ('connect failed, exit={0}' -f $yushangConn.ExitCode) -ForegroundColor Red }
         Start-Sleep -Seconds 4
-        & $yushangCli status
+        Write-Host (Invoke-YushangNative ('"{0}" status' -f $yushangCli)).Output
         $yushangGeo = Get-YushangEgress
         if ($yushangGeo) {
             Write-Host ('egress: {0}  {1}, {2}  ({3})' -f $yushangGeo.ip, $yushangGeo.city, $yushangGeo.country, $yushangGeo.org)
@@ -50,15 +50,15 @@ switch ($Action) {
         $yushangCli = Get-YushangRequiredCli
         if (-not $yushangCli) { exit 1 }
         Write-Host '[yushang-egress] disconnecting WARP ...' -ForegroundColor Cyan
-        & $yushangCli disconnect | Out-Null
-        if ($LASTEXITCODE -ne 0) { Write-Host ('disconnect failed, exit={0}' -f $LASTEXITCODE) -ForegroundColor Red }
+        $yushangConn = Invoke-YushangNative ('"{0}" disconnect' -f $yushangCli)
+        if ($yushangConn.ExitCode -ne 0) { Write-Host ('disconnect failed, exit={0}' -f $yushangConn.ExitCode) -ForegroundColor Red }
         Start-Sleep -Seconds 2
-        & $yushangCli status
+        Write-Host (Invoke-YushangNative ('"{0}" status' -f $yushangCli)).Output
     }
     'status' {
         $yushangCli = Get-YushangRequiredCli
         if (-not $yushangCli) { exit 1 }
-        & $yushangCli status
+        Write-Host (Invoke-YushangNative ('"{0}" status' -f $yushangCli)).Output
         $yushangGeo = Get-YushangEgress
         if ($yushangGeo) {
             Write-Host ('egress: {0}  {1}, {2}' -f $yushangGeo.ip, $yushangGeo.city, $yushangGeo.country)
@@ -69,7 +69,7 @@ switch ($Action) {
         Write-Host '=== 1/5 WARP status ===' -ForegroundColor Cyan
         $yushangCli = Get-YushangWarpCli
         if ($yushangCli) {
-            & $yushangCli status
+            Write-Host (Invoke-YushangNative ('"{0}" status' -f $yushangCli)).Output
         } else {
             Write-Host 'warp-cli.exe not found - run windows/bootstrap.ps1' -ForegroundColor Yellow
         }
@@ -95,9 +95,9 @@ switch ($Action) {
                 Write-Host 'no WSL distribution, skipped'
             } else {
                 foreach ($yushangDist in $yushangDists) {
-                    $yushangIp = & wsl.exe -d $yushangDist -- curl -s --max-time 15 https://api.ipify.org 2>$null
-                    if ($LASTEXITCODE -eq 0 -and $yushangIp) {
-                        Write-Host ('{0}: {1}' -f $yushangDist, $yushangIp)
+                    $yushangProbe = Invoke-YushangNative ('wsl.exe -d "{0}" -- curl -s --max-time 15 https://api.ipify.org' -f $yushangDist)
+                    if ($yushangProbe.ExitCode -eq 0 -and $yushangProbe.Output) {
+                        Write-Host ('{0}: {1}' -f $yushangDist, $yushangProbe.Output)
                     } else {
                         Write-Host ('{0}: unreachable' -f $yushangDist)
                     }
@@ -109,13 +109,13 @@ switch ($Action) {
         if (-not (Test-YushangCommand 'docker')) {
             Write-Host 'docker not installed, skipped'
         } else {
-            & docker info *> $null
-            if ($LASTEXITCODE -ne 0) {
+            $yushangProbe = Invoke-YushangNative 'docker info'
+            if ($yushangProbe.ExitCode -ne 0) {
                 Write-Host 'docker daemon not running, skipped'
             } else {
-                $yushangDIp = & docker run --rm alpine:latest wget -qO- --timeout=15 https://api.ipify.org 2>$null
-                if ($yushangDIp) {
-                    Write-Host ('container: {0}' -f $yushangDIp)
+                $yushangRun = Invoke-YushangNative 'docker run --rm alpine:latest wget -qO- --timeout=15 https://api.ipify.org'
+                if ($yushangRun.ExitCode -eq 0 -and $yushangRun.Output) {
+                    Write-Host ('container: {0}' -f $yushangRun.Output)
                 } else {
                     Write-Host 'container: unreachable'
                 }

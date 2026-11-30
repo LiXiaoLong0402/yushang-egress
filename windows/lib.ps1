@@ -42,6 +42,32 @@ function Test-YushangCommand {
 
 <#
 .SYNOPSIS
+    执行外部命令并捕获 stdout/stderr 与退出码，绝不因 stderr 抛终止错误。
+.DESCRIPTION
+    PowerShell 在 $ErrorActionPreference='Stop' 下会把 native command 写入 stderr 的内容
+    转成 NativeCommandError 并终止脚本，`*>` 与 `2>$null` 都挡不住。统一走 cmd.exe /c
+    并把 stderr 合流到 stdout，PS 只看到普通字符串。docker 守护进程未启动、wsl 发行版
+    不存在这类常见情况因此不再中断 check。
+.OUTPUTS
+    PSCustomObject：Output（字符串，已合并 stderr）与 ExitCode（整数）。
+#>
+function Invoke-YushangNative {
+    param([Parameter(Mandatory)][string]$CommandLine)
+
+    $yushangShell = $env:ComSpec
+    if (-not $yushangShell) { $yushangShell = 'cmd.exe' }
+
+    $yushangRaw = & $yushangShell /c ('{0} 2>&1' -f $CommandLine)
+    $yushangCode = $LASTEXITCODE
+
+    return [pscustomobject]@{
+        Output   = (@($yushangRaw) -join "`n").Trim()
+        ExitCode = [int]$yushangCode
+    }
+}
+
+<#
+.SYNOPSIS
     定位 warp-cli.exe。
 .OUTPUTS
     成功返回绝对路径；未找到返回 $null（不抛异常，由调用方决定如何提示）。
@@ -79,9 +105,9 @@ function Get-YushangWarpCli {
 #>
 function Get-YushangEgress {
     if (-not (Test-YushangCommand 'curl.exe')) { return $null }
-    $yushangRaw = & curl.exe -s --max-time 12 'https://ipinfo.io/json' 2>$null
-    if (-not $yushangRaw) { return $null }
-    try { return ($yushangRaw | ConvertFrom-Json) } catch { return $null }
+    $yushangProbe = Invoke-YushangNative 'curl.exe -s --max-time 12 https://ipinfo.io/json'
+    if ($yushangProbe.ExitCode -ne 0 -or -not $yushangProbe.Output) { return $null }
+    try { return ($yushangProbe.Output | ConvertFrom-Json) } catch { return $null }
 }
 
 <#
@@ -90,10 +116,11 @@ function Get-YushangEgress {
 #>
 function Get-YushangWslDists {
     if (-not (Test-YushangCommand 'wsl.exe')) { return @() }
-    $yushangRaw = & wsl.exe -l -q 2>$null
-    if (-not $yushangRaw) { return @() }
-    $yushangClean = $yushangRaw -replace "`0", ''
-    return @($yushangClean | Where-Object { $_ -and $_.Trim() -and $_ -notmatch 'docker-desktop' } | ForEach-Object { $_.Trim() })
+    $yushangProbe = Invoke-YushangNative 'wsl.exe -l -q'
+    if ($yushangProbe.ExitCode -ne 0 -or -not $yushangProbe.Output) { return @() }
+    $yushangClean = $yushangProbe.Output -replace "`0", ''
+    $yushangLines = $yushangClean -split "`r?`n"
+    return @($yushangLines | Where-Object { $_ -and $_.Trim() -and $_ -notmatch 'docker-desktop' } | ForEach-Object { $_.Trim() })
 }
 
 <#
