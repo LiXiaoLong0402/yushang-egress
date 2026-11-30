@@ -101,7 +101,11 @@ Describe 'atomic write' {
     }
 }
 
-Describe 'shortcut generation' {
+# 快捷方式生成依赖桌面 Shell（IShellLink + 开始菜单目录）。
+# GitHub Actions 的 Windows runner 运行在 Session 0，无桌面 Shell，
+# 该能力在 CI 上既不可用也不可测，故整体跳过；本地桌面环境照常执行。
+# 用 GITHUB_ACTIONS 而非 CI：后者可能被本机开发工具设为 true，会误跳过。
+Describe 'shortcut generation' -Skip:($env:GITHUB_ACTIONS -eq 'true') {
     BeforeAll {
         $script:YushangTempAppData = Join-Path $env:TEMP ('yushang-appdata-' + [guid]::NewGuid().ToString('N'))
         $script:YushangTempBin = Join-Path $env:TEMP ('yushang-bin-' + [guid]::NewGuid().ToString('N'))

@@ -190,6 +190,11 @@ Invoke-Pester ./windows/tests -Output Detailed
 
 本地若显示 `Skipped: 1`，说明你的系统代码页不支持中文，属正常。
 
+**CI 上的跳过项**：`shortcut generation` 整组在 CI 中跳过。该功能依赖桌面 Shell
+（`IShellLink` 与开始菜单目录），GitHub Actions 的 Windows runner 运行于 Session 0，
+不具备该能力。生产环境不受影响——`make-shortcuts.ps1` 会在运行时探测能力，无头环境下
+自动只生成 `.cmd` 包装器并打印警告。
+
 CI 在 `.github/workflows/ci.yml`，拆为两个独立 job：
 
 | Job | 宿主 | 说明 |

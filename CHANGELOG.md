@@ -3,6 +3,20 @@
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 结构，
 版本号按 [语义化版本](https://semver.org/lang/zh-CN/) 管理。
 
+## [0.2.4] - 2026-11-30
+
+### Fixed
+- `shortcut generation` 整组在 CI 上整体跳过（判据用 `$env:GITHUB_ACTIONS`，
+  不用 `$env:CI`——后者可能被本机开发工具设为 true，会导致本地误跳过）。
+  原因：该功能依赖桌面 Shell（`IShellLink` + 开始菜单目录），GitHub Actions 的
+  Windows runner 运行于 Session 0，既无桌面 Shell 也无法模拟，属于环境能力缺失而非
+  代码缺陷。生产环境的 `make-shortcuts.ps1` 保留运行时能力探测，无头环境下自动只生成
+  `.cmd` 并给出警告。
+
+### Changed
+- README 测试章节补充 CI 跳过项的说明。
+- 本地 5.1 结果：21 passed / 0 skipped（桌面环境两个条件用例均执行）。
+
 ## [0.2.3] - 2026-11-30
 
 CI 两个 job 仍在 `shortcut generation` 上失败，根因为无头会话与 Pester 求值时机。
