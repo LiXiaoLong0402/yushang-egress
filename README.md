@@ -160,7 +160,7 @@ docker run --rm alpine:latest wget -qO- https://api.ipify.org
 
 ## 7.1 测试
 
-冒烟测试覆盖四项回归：脚本语法（含 PS 5.1 子进程）、hosts 劫持判定、无 BOM 原子写入、开始菜单生成。
+冒烟测试覆盖七组回归：脚本语法（当前宿主 + PS 5.1 子进程各一组）、hosts 劫持判定、无 BOM 原子写入、开始菜单生成、hosts 编码保持（UTF-8 / ANSI 各一组）、bootstrap 编排与子进程参数静态检查。
 
 ```powershell
 # 首次需要安装 Pester 5
@@ -170,7 +170,21 @@ Import-Module Pester -MinimumVersion 5.0
 Invoke-Pester ./windows/tests -Output Detailed
 ```
 
-CI 在 `.github/workflows/ci.yml`，`windows-latest` 上推送或提 PR 时自动运行。
+**跨区域设置行为**：`hosts rewrite encoding` 组有两组用例。
+
+- UTF-8 用例在任何区域设置下都执行。
+- ANSI 用例仅在当前 ANSI 代码页能编码中文时执行（如中文 Windows 的 936）。CI runner 默认 en-US（代码页 1252），该用例会自动标记为 **Skipped**，这是预期行为，不是失败。
+
+本地若显示 `Skipped: 1`，说明你的系统代码页不支持中文，属正常。
+
+CI 在 `.github/workflows/ci.yml`，拆为两个独立 job：
+
+| Job | 宿主 | 说明 |
+| --- | --- | --- |
+| `smoke-pwsh7` | PowerShell 7 | 主流程 |
+| `smoke-ps51` | Windows PowerShell 5.1 | 最低支持版本，历史上编码/参数类缺陷只在此暴露 |
+
+两个 job 互不阻断，任一失败不影响另一个继续执行。
 
 ---
 
