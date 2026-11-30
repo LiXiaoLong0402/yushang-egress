@@ -3,6 +3,23 @@
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 结构，
 版本号按 [语义化版本](https://semver.org/lang/zh-CN/) 管理。
 
+## [0.2.3] - 2026-11-30
+
+CI 两个 job 仍在 `shortcut generation` 上失败，根因为无头会话与 Pester 求值时机。
+
+### Fixed
+- **无头 CI 下 IShellLink 无法保存**：`New-Object WScript.Shell` 会成功，但 `Save()` 在
+  Session 0（无桌面 Shell）失败。`make-shortcuts.ps1` 改为**实测探测**（创建并保存一个
+  临时 .lnk），不可用时只生成 `.cmd` 包装器并打印警告，不再整体中断。
+- **Pester `-Skip:` 在发现阶段求值**：`BeforeAll` 中计算的 `$script:YushangAnsiSupportsCjk`
+  与 `$script:YushangShellOk` 在发现阶段尚不存在，导致两个条件用例在本应执行时也被跳过。
+  改为在 `It` 内部调用 `Set-ItResult -Skipped` 运行期判断。
+
+### Changed
+- 快捷方式测试拆为两组：`creates three cmd wrappers`（任何环境都跑）与
+  `creates three lnk shortcuts`（仅在可保存快捷方式时跑）。
+- 本机 5.1 结果：21 passed / 0 skipped（两个条件用例均满足）。
+
 ## [0.2.2] - 2026-11-30
 
 CI 两侧（pwsh 7 与 5.1）在 GitHub runner 上同现 `shortcut generation` 失败，

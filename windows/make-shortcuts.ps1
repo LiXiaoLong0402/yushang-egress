@@ -61,7 +61,25 @@ $yushangItems = @(
     @{ Name = 'WARP 自检'; Action = 'check' }
 )
 
-$yushangWsh = New-Object -ComObject WScript.Shell
+# 探测 IShellLink 能否在当前会话真正保存。
+# 无头 CI（Session 0，无桌面 Shell）会创建 COM 对象成功但 Save 失败，必须实测而非假设。
+$yushangWsh = $null
+$yushangCanShortcut = $false
+try {
+    $yushangWsh = New-Object -ComObject WScript.Shell
+    $yushangProbe = Join-Path $env:TEMP ('yushang-probe-' + [guid]::NewGuid().ToString('N') + '.lnk')
+    $yushangProbeLink = $yushangWsh.CreateShortcut($yushangProbe)
+    $yushangProbeLink.TargetPath = Join-Path $env:SystemRoot 'System32\notepad.exe'
+    $yushangProbeLink.Save()
+    $yushangCanShortcut = Test-Path -LiteralPath $yushangProbe
+    Remove-Item -LiteralPath $yushangProbe -Force -ErrorAction SilentlyContinue
+} catch {
+    $yushangCanShortcut = $false
+}
+
+if (-not $yushangCanShortcut) {
+    Write-Host 'WARNING: IShellLink cannot save shortcuts in this session (headless environment); wrappers only.' -ForegroundColor Yellow
+}
 
 foreach ($yushangItem in $yushangItems) {
     $yushangLnkPath = Join-Path $yushangTargetDir ($yushangItem.Name + '.lnk')
@@ -82,13 +100,16 @@ pause
 "@
     [System.IO.File]::WriteAllText($yushangCmdPath, $yushangCmdBody, $yushangAnsi)
 
-    $yushangShortcut = $yushangWsh.CreateShortcut($yushangLnkPath)
-    $yushangShortcut.TargetPath = $yushangCmdPath
-    $yushangShortcut.WorkingDirectory = $BinDir
-    $yushangShortcut.Description = 'yushang-egress ' + $yushangItem.Action
-    $yushangShortcut.Save()
-
-    Write-Host ('created: {0}  ->  {1}' -f $yushangLnkPath, $yushangCmdPath)
+    if ($yushangCanShortcut) {
+        $yushangShortcut = $yushangWsh.CreateShortcut($yushangLnkPath)
+        $yushangShortcut.TargetPath = $yushangCmdPath
+        $yushangShortcut.WorkingDirectory = $BinDir
+        $yushangShortcut.Description = 'yushang-egress ' + $yushangItem.Action
+        $yushangShortcut.Save()
+        Write-Host ('created: {0}  ->  {1}' -f $yushangLnkPath, $yushangCmdPath)
+    } else {
+        Write-Host ('created wrapper only: {0}' -f $yushangCmdPath)
+    }
 }
 
 Write-Host ''

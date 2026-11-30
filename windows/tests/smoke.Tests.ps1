@@ -102,30 +102,50 @@ Describe 'atomic write' {
 }
 
 Describe 'shortcut generation' {
-    It 'creates three shortcuts and three wrappers' {
-        $yushangComAvailable = $false
-        try { $null = New-Object -ComObject WScript.Shell; $yushangComAvailable = $true } catch { }
-        if (-not $yushangComAvailable) {
-            Set-ItResult -Skipped -Because 'WScript.Shell COM is unavailable in this session'
-            return
-        }
-
+    BeforeAll {
+        $script:YushangTempAppData = Join-Path $env:TEMP ('yushang-appdata-' + [guid]::NewGuid().ToString('N'))
+        $script:YushangTempBin = Join-Path $env:TEMP ('yushang-bin-' + [guid]::NewGuid().ToString('N'))
+        $script:YushangLnkDir = Join-Path $script:YushangTempAppData 'Microsoft\Windows\Start Menu\Programs\YushangEgressTest'
         $yushangOldAppData = $env:APPDATA
-        $yushangTempAppData = Join-Path $env:TEMP ('yushang-appdata-' + [guid]::NewGuid().ToString('N'))
-        $yushangTempBin = Join-Path $env:TEMP ('yushang-bin-' + [guid]::NewGuid().ToString('N'))
-        $env:APPDATA = $yushangTempAppData
+        $env:APPDATA = $script:YushangTempAppData
         try {
-            # 用纯 ASCII 目录名与 BinDir，避免测试受宿主 ANSI 代码页影响
-            $yushangOutput = & (Join-Path $script:YushangWindowsDir 'make-shortcuts.ps1') -FolderName 'YushangEgressTest' -BinDir $yushangTempBin *>&1 | Out-String
-            $yushangLnkDir = Join-Path $yushangTempAppData 'Microsoft\Windows\Start Menu\Programs\YushangEgressTest'
-            Test-Path -LiteralPath $yushangLnkDir | Should -BeTrue -Because ('lnk dir missing; script said: ' + $yushangOutput)
-            @(Get-ChildItem -LiteralPath $yushangLnkDir -Filter *.lnk).Count | Should -Be 3
-            @(Get-ChildItem -LiteralPath $yushangTempBin -Filter *.cmd).Count | Should -Be 3
+            # 用纯 ASCII 目录名与 BinDir，避免受宿主 ANSI 代码页影响
+            $script:YushangScriptOut = & (Join-Path $script:YushangWindowsDir 'make-shortcuts.ps1') -FolderName 'YushangEgressTest' -BinDir $script:YushangTempBin *>&1 | Out-String
         } finally {
             $env:APPDATA = $yushangOldAppData
-            Remove-Item -LiteralPath $yushangTempAppData -Recurse -Force -ErrorAction SilentlyContinue
-            Remove-Item -LiteralPath $yushangTempBin -Recurse -Force -ErrorAction SilentlyContinue
         }
+
+        # 实测当前会话能否保存 .lnk；无头 CI 会失败，此时跳过 lnk 断言
+        $script:YushangShellOk = $false
+        $yushangProbe = Join-Path $env:TEMP ('yushang-probe-' + [guid]::NewGuid().ToString('N') + '.lnk')
+        try {
+            $yushangWsh = New-Object -ComObject WScript.Shell
+            $yushangLink = $yushangWsh.CreateShortcut($yushangProbe)
+            $yushangLink.TargetPath = Join-Path $env:SystemRoot 'System32\notepad.exe'
+            $yushangLink.Save()
+            $script:YushangShellOk = Test-Path -LiteralPath $yushangProbe
+        } catch {
+            $script:YushangShellOk = $false
+        } finally {
+            Remove-Item -LiteralPath $yushangProbe -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    AfterAll {
+        Remove-Item -LiteralPath $script:YushangTempAppData -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $script:YushangTempBin -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
+    It 'creates three cmd wrappers' {
+        @(Get-ChildItem -LiteralPath $script:YushangTempBin -Filter *.cmd -ErrorAction SilentlyContinue).Count | Should -Be 3 -Because ('script said: ' + $script:YushangScriptOut)
+    }
+
+    It 'creates three lnk shortcuts' {
+        if (-not $script:YushangShellOk) {
+            Set-ItResult -Skipped -Because 'IShellLink cannot save shortcuts in this headless session'
+            return
+        }
+        @(Get-ChildItem -LiteralPath $script:YushangLnkDir -Filter *.lnk -ErrorAction SilentlyContinue).Count | Should -Be 3
     }
 }
 
@@ -146,7 +166,12 @@ Describe 'hosts rewrite encoding' {
         $yushangResult | Should -Match 'localhost'
     }
 
-    It 'preserves non-ASCII content with a system ANSI source' -Skip:(-not $script:YushangAnsiSupportsCjk) {
+    It 'preserves non-ASCII content with a system ANSI source' {
+        # 运行期判断：Pester 的 -Skip 在发现阶段求值，拿不到 BeforeAll 中的结果
+        if (-not $script:YushangAnsiSupportsCjk) {
+            Set-ItResult -Skipped -Because 'current ANSI code page cannot encode CJK characters'
+            return
+        }
         $yushangPath = Join-Path $TestDrive 'hosts-ansi'
         $yushangAnsi = [System.Text.Encoding]::GetEncoding([System.Globalization.CultureInfo]::CurrentCulture.TextInfo.ANSICodePage)
         $yushangSeed = "# 本机配置`r`n127.0.0.1 hijack.example.com`r`n127.0.0.1 localhost`r`n"
