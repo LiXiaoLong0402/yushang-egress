@@ -3,6 +3,31 @@
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 结构，
 版本号按 [语义化版本](https://semver.org/lang/zh-CN/) 管理。
 
+## [0.2.1] - 2026-11-30
+
+针对架构分析报告 v2 的修复版本。两个 P0 均已在 PS 5.1 上复现并修复。
+
+### Fixed
+- **P0-1** `bootstrap.ps1` 不再把 `-Confirm:$false` 作为字符串经 `-File` 传给子进程
+  （原先必触发 `CannotConvertArgument`，导致提权后 hosts 步骤中断、第 5 步不执行）。
+- **P0-1** hosts 步骤失败改为捕获并继续，不再阻断开始菜单生成。
+- **P0-2** `fix-hosts.ps1` 改为编码探测（严格 UTF-8 → 回退 ANSI），并按原编码写回，
+  修复「ANSI 读、UTF-8 写」导致中文注释永久乱码的问题。
+- **P0-2** 全部行被清理时写入最小骨架，不再产出仅含空行的 hosts。
+- **P1-1** `.gitignore` 修正模板保护规则：`config/*.conf` 不匹配 `.template`，
+  新增 `config/*.local.*` 约定。
+- **P1-2** `.gitignore` 修正失效的 `hosts.backup.*` 为 `hosts.*.bak`。
+- **P1-4** `bootstrap.ps1` 检查 `registration new` 退出码，避免被后续命令覆盖。
+- **P1-5** `-ProxyPort` 增加 `ValidateRange(1, 65535)`。
+- **P1-6** `make-shortcuts.ps1` 移除 `chcp 936`，包装器内容全 ASCII，不再依赖代码页。
+- **P2** `warp.ps1` 将函数内 `exit` 移至分支作用域；WSL 探测增加退出码校验。
+
+### Added
+- `lib.ps1` 的 hosts 路径支持 `YUSHANG_HOSTS_PATH` 注入，便于测试与多实例。
+- 新增三个测试组：hosts 编码保持、bootstrap 全跳过编排、子进程参数静态回归。
+- 测试总数 16 → 19，全部通过。
+- CI 增加 Windows PowerShell 5.1 宿主任务（历史上三个缺陷均只在 5.1 暴露）。
+
 ## [0.2.0] - 2026-11-30
 
 针对架构分析报告（R1–R13）的修复版本。

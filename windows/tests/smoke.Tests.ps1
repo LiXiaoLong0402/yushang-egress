@@ -1,4 +1,5 @@
 ﻿#Requires -Version 5.1
+#Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0.0' }
 <#
 .SYNOPSIS
     yushang-egress 冒烟测试（Pester 5+）。
@@ -104,5 +105,35 @@ Describe 'shortcut generation' {
             $env:APPDATA = $yushangOldAppData
             Remove-Item -LiteralPath $yushangTempAppData -Recurse -Force -ErrorAction SilentlyContinue
         }
+    }
+}
+
+Describe 'hosts rewrite encoding' {
+    It 'preserves non-ASCII content and the original encoding' {
+        $yushangPath = Join-Path $TestDrive 'hosts'
+        $yushangAnsi = [System.Text.Encoding]::GetEncoding([System.Globalization.CultureInfo]::CurrentCulture.TextInfo.ANSICodePage)
+        $yushangSeed = "# 本机配置`r`n127.0.0.1 hijack.example.com`r`n127.0.0.1 localhost`r`n"
+        [System.IO.File]::WriteAllText($yushangPath, $yushangSeed, $yushangAnsi)
+
+        $yushangSource = Get-YushangHostsContent -Path $yushangPath
+        $yushangKeep = @($yushangSource.Lines | Where-Object { -not (Test-YushangHostsHijackLine -Line $_) })
+        Write-YushangTextAtomic -Path $yushangPath -Content (($yushangKeep -join "`r`n") + "`r`n") -Encoding $yushangSource.Encoding
+
+        $yushangResult = [System.IO.File]::ReadAllText($yushangPath, $yushangAnsi)
+        $yushangResult | Should -Match '本机配置'
+        $yushangResult | Should -Not -Match 'hijack\.example\.com'
+        $yushangResult | Should -Match 'localhost'
+    }
+}
+
+Describe 'bootstrap orchestration' {
+    It 'runs end-to-end when every step is skipped' {
+        $yushangOut = & (Join-Path $script:YushangWindowsDir 'bootstrap.ps1') -SkipWarp -SkipWsl -SkipHosts -SkipShortcuts *>&1 | Out-String
+        $yushangOut | Should -Match '=== done'
+    }
+
+    It 'never passes switch strings to child scripts' {
+        $yushangSource = Get-Content -LiteralPath (Join-Path $script:YushangWindowsDir 'bootstrap.ps1') -Raw
+        $yushangSource | Should -Not -Match '-Confirm:\$false'
     }
 }

@@ -8,7 +8,12 @@
     所有路径在运行时解析，不含硬编码盘符或用户名。
 #>
 
-$script:YushangHostsPath = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
+# 允许通过环境变量注入，便于测试与多实例部署
+$script:YushangHostsPath = if ($env:YUSHANG_HOSTS_PATH) {
+    $env:YUSHANG_HOSTS_PATH
+} else {
+    Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
+}
 
 # hosts 白名单：这些映射即使未注释也属于正常条目，不得删除
 $script:YushangHostsWhitelist = @(
@@ -122,12 +127,40 @@ function Test-YushangHostsHijackLine {
 
 <#
 .SYNOPSIS
+    读取 hosts，自动探测编码并记录，供写回时沿用。
+.DESCRIPTION
+    优先按严格 UTF-8 解码（遇非法字节抛异常），失败则回退系统 ANSI 代码页。
+    这样既兼容 UTF-8 文件，又兼容 Windows 上历史的 ANSI/GBK hosts，
+    避免「ANSI 读、UTF-8 写」导致中文注释变成乱码。
+.OUTPUTS
+    对象：Lines（字符串数组）、Encoding（写回时沿用）。
+#>
+function Get-YushangHostsContent {
+    param([string]$Path = $script:YushangHostsPath)
+
+    $yushangStrictUtf8 = New-Object System.Text.UTF8Encoding($false, $true)
+    try {
+        $yushangLines = [System.IO.File]::ReadAllLines($Path, $yushangStrictUtf8)
+        $yushangEncoding = New-Object System.Text.UTF8Encoding($false)
+    } catch {
+        $yushangEncoding = [System.Text.Encoding]::GetEncoding([System.Globalization.CultureInfo]::CurrentCulture.TextInfo.ANSICodePage)
+        $yushangLines = [System.IO.File]::ReadAllLines($Path, $yushangEncoding)
+    }
+
+    return [pscustomobject]@{
+        Lines    = @($yushangLines)
+        Encoding = $yushangEncoding
+    }
+}
+
+<#
+.SYNOPSIS
     统计 hosts 中应清理的条目数。文件不存在返回 -1。
 #>
 function Get-YushangHostsHijackCount {
     if (-not (Test-Path -LiteralPath $script:YushangHostsPath)) { return -1 }
-    $yushangLines = Get-Content -LiteralPath $script:YushangHostsPath -ErrorAction SilentlyContinue
-    return @($yushangLines | Where-Object { Test-YushangHostsHijackLine -Line $_ }).Count
+    $yushangContent = Get-YushangHostsContent
+    return @($yushangContent.Lines | Where-Object { Test-YushangHostsHijackLine -Line $_ }).Count
 }
 
 <#
@@ -145,18 +178,20 @@ function ConvertTo-YushangOrderedDict {
 
 <#
 .SYNOPSIS
-    以无 BOM 的 UTF-8 原子写入文本文件。
+    以原子方式写入文本文件。
 .DESCRIPTION
     先写同目录临时文件再替换，避免中途失败留下半截文件。
-    Docker 的 JSON 解析器不接受 BOM，故此处强制无 BOM。
+    默认 UTF-8 无 BOM（Docker 的 JSON 解析器不接受 BOM）；
+    通过 -Encoding 可沿用源文件编码（hosts 回写时使用）。
 #>
 function Write-YushangTextAtomic {
     param(
         [Parameter(Mandatory)][string]$Path,
-        [Parameter(Mandatory)][AllowEmptyString()][string]$Content
+        [Parameter(Mandatory)][AllowEmptyString()][string]$Content,
+        [System.Text.Encoding]$Encoding
     )
+    if (-not $Encoding) { $Encoding = New-Object System.Text.UTF8Encoding($false) }
     $yushangTmp = $Path + '.tmp'
-    $yushangUtf8 = New-Object System.Text.UTF8Encoding($false)
-    [System.IO.File]::WriteAllText($yushangTmp, $Content, $yushangUtf8)
+    [System.IO.File]::WriteAllText($yushangTmp, $Content, $Encoding)
     Move-Item -LiteralPath $yushangTmp -Destination $Path -Force
 }

@@ -32,7 +32,7 @@ param(
     [switch]$SkipHosts,
     [switch]$SkipShortcuts,
     [switch]$EnableDockerProxy,
-    [int]$ProxyPort = 7890,
+    [ValidateRange(1, 65535)][int]$ProxyPort = 7890,
     [switch]$Force
 )
 
@@ -73,6 +73,9 @@ if (-not $SkipWarp) {
 
     if ($yushangCli) {
         & $yushangCli registration new 2>$null | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host ('registration new exit={0}, device may already be registered' -f $LASTEXITCODE) -ForegroundColor Yellow
+        }
         & $yushangCli connect | Out-Null
         if ($LASTEXITCODE -ne 0) { Write-Host ('connect exit={0}' -f $LASTEXITCODE) -ForegroundColor Yellow }
         Start-Sleep -Seconds 5
@@ -159,8 +162,14 @@ if ($SkipHosts) {
         Invoke-YushangChildScript -ScriptPath $yushangFix
         Write-Host 'run as administrator with -Apply to actually clean'
     } else {
-        Invoke-YushangChildScript -ScriptPath $yushangFix -Arguments @('-Apply', '-Confirm:$false')
-        Write-Host ('hosts backup dir: {0}' -f (Join-Path $env:USERPROFILE 'yushang-egress-backup'))
+        try {
+            Invoke-YushangChildScript -ScriptPath $yushangFix -Arguments @('-Apply')
+            Write-Host ('hosts backup dir: {0}' -f (Join-Path $env:USERPROFILE 'yushang-egress-backup'))
+        } catch {
+            # hosts 是可选步骤，失败不应阻断后续的开始菜单生成
+            Write-Host ('hosts step failed: {0}' -f $_.Exception.Message) -ForegroundColor Red
+            Write-Host 'hosts not modified; continuing with remaining steps'
+        }
     }
 }
 

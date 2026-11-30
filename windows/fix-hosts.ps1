@@ -28,7 +28,9 @@ if (-not (Test-Path -LiteralPath $script:YushangHostsPath)) {
     throw "hosts not found: $($script:YushangHostsPath)"
 }
 
-$yushangLines = Get-Content -LiteralPath $script:YushangHostsPath -ErrorAction Stop
+$yushangSource = Get-YushangHostsContent
+$yushangLines = $yushangSource.Lines
+$yushangEncoding = $yushangSource.Encoding
 $yushangKeep = New-Object System.Collections.Generic.List[string]
 $yushangDrop = New-Object System.Collections.Generic.List[string]
 
@@ -70,8 +72,14 @@ $yushangStamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $yushangBackup = Join-Path $yushangBackupDir ("hosts.$yushangStamp.bak")
 Copy-Item -LiteralPath $script:YushangHostsPath -Destination $yushangBackup -Force
 
+# 全部行都可删时，保留最小骨架，避免写出只有一个空行的 hosts
+if ($yushangKeep.Count -eq 0) {
+    $yushangKeep.Add('# hosts rewritten by yushang-egress')
+    $yushangKeep.Add('127.0.0.1 localhost')
+}
+
 $yushangContent = ($yushangKeep -join [Environment]::NewLine) + [Environment]::NewLine
-Write-YushangTextAtomic -Path $script:YushangHostsPath -Content $yushangContent
+Write-YushangTextAtomic -Path $script:YushangHostsPath -Content $yushangContent -Encoding $yushangEncoding
 
 Clear-DnsClientCache
 Write-Host ''

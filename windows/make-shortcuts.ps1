@@ -53,7 +53,6 @@ foreach ($yushangItem in $yushangItems) {
 
     $yushangCmdBody = @"
 @echo off
-chcp 936 >nul
 powershell -NoProfile -ExecutionPolicy Bypass -File "$yushangWarpPs1" $($yushangItem.Action)
 echo.
 pause

@@ -26,7 +26,6 @@ function Get-YushangRequiredCli {
     $yushangCli = Get-YushangWarpCli
     if (-not $yushangCli) {
         Write-Host 'warp-cli.exe not found. run windows/bootstrap.ps1 first.' -ForegroundColor Yellow
-        exit 1
     }
     return $yushangCli
 }
@@ -34,6 +33,7 @@ function Get-YushangRequiredCli {
 switch ($Action) {
     'on' {
         $yushangCli = Get-YushangRequiredCli
+        if (-not $yushangCli) { exit 1 }
         Write-Host '[yushang-egress] connecting WARP ...' -ForegroundColor Cyan
         & $yushangCli connect | Out-Null
         if ($LASTEXITCODE -ne 0) { Write-Host ('connect failed, exit={0}' -f $LASTEXITCODE) -ForegroundColor Red }
@@ -48,6 +48,7 @@ switch ($Action) {
     }
     'off' {
         $yushangCli = Get-YushangRequiredCli
+        if (-not $yushangCli) { exit 1 }
         Write-Host '[yushang-egress] disconnecting WARP ...' -ForegroundColor Cyan
         & $yushangCli disconnect | Out-Null
         if ($LASTEXITCODE -ne 0) { Write-Host ('disconnect failed, exit={0}' -f $LASTEXITCODE) -ForegroundColor Red }
@@ -56,6 +57,7 @@ switch ($Action) {
     }
     'status' {
         $yushangCli = Get-YushangRequiredCli
+        if (-not $yushangCli) { exit 1 }
         & $yushangCli status
         $yushangGeo = Get-YushangEgress
         if ($yushangGeo) {
@@ -94,7 +96,7 @@ switch ($Action) {
             } else {
                 foreach ($yushangDist in $yushangDists) {
                     $yushangIp = & wsl.exe -d $yushangDist -- curl -s --max-time 15 https://api.ipify.org 2>$null
-                    if ($yushangIp) {
+                    if ($LASTEXITCODE -eq 0 -and $yushangIp) {
                         Write-Host ('{0}: {1}' -f $yushangDist, $yushangIp)
                     } else {
                         Write-Host ('{0}: unreachable' -f $yushangDist)

@@ -19,16 +19,37 @@ jobs:
           $PSVersionTable.PSVersion.ToString()
           & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'
 
-      - name: Install Pester
+      - name: Install Pester (pwsh)
         shell: pwsh
         run: |
           Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
           Install-Module Pester -MinimumVersion 5.0 -Force -SkipPublisherCheck -Scope CurrentUser
 
-      - name: Run smoke tests
+      - name: Run smoke tests (pwsh 7)
         shell: pwsh
         run: |
           Import-Module Pester -MinimumVersion 5.0
+          $config = New-PesterConfiguration
+          $config.Run.Path = 'windows/tests'
+          $config.Run.PassThru = $true
+          $config.Output.Verbosity = 'Detailed'
+          $result = Invoke-Pester -Configuration $config
+          if ($result.FailedCount -gt 0) { exit 1 }
+
+      # Windows PowerShell 5.1 是 README 声明的最低支持版本，
+      # 历史上三个缺陷（编码解析、子进程参数、hosts 编码）都只在 5.1 上暴露，
+      # 因此必须在此宿主机上再跑一遍同一套测试。
+      - name: Install Pester (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+          Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
+          Install-Module Pester -MinimumVersion 5.0 -Force -SkipPublisherCheck -Scope CurrentUser
+
+      - name: Run smoke tests (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          Import-Module Pester -MinimumVersion 5.0 -Force
           $config = New-PesterConfiguration
           $config.Run.Path = 'windows/tests'
           $config.Run.PassThru = $true
