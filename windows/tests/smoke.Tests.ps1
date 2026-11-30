@@ -34,6 +34,7 @@ Describe 'script syntax' {
         @{ Name = 'warp.ps1' }
         @{ Name = 'fix-hosts.ps1' }
         @{ Name = 'make-shortcuts.ps1' }
+        @{ Name = 'uninstall.ps1' }
         @{ Name = 'lib.ps1' }
     ) {
         $yushangErrors = $null
@@ -201,5 +202,41 @@ Describe 'bootstrap orchestration' {
     It 'never passes switch strings to child scripts' {
         $yushangSource = Get-Content -LiteralPath (Join-Path $script:YushangWindowsDir 'bootstrap.ps1') -Raw
         $yushangSource | Should -Not -Match '-Confirm:\$false'
+    }
+}
+
+Describe 'uninstall dry-run' {
+    BeforeAll {
+        $script:YushangUnAppData = Join-Path $env:TEMP ('yushang-ua-' + [guid]::NewGuid().ToString('N'))
+        $script:YushangUnLocal = Join-Path $env:TEMP ('yushang-ul-' + [guid]::NewGuid().ToString('N'))
+        $script:YushangUnStart = Join-Path $script:YushangUnAppData 'Microsoft\Windows\Start Menu\Programs\YushangUninstallTest'
+        $script:YushangUnBin = Join-Path $script:YushangUnLocal 'yushang-egress\bin'
+        New-Item -ItemType Directory -Path $script:YushangUnStart -Force | Out-Null
+        New-Item -ItemType Directory -Path $script:YushangUnBin -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $script:YushangUnStart 'dummy.lnk') -Value 'x'
+        Set-Content -LiteralPath (Join-Path $script:YushangUnBin 'dummy.cmd') -Value 'x'
+    }
+
+    AfterAll {
+        Remove-Item -LiteralPath $script:YushangUnAppData -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $script:YushangUnLocal -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
+    It 'reports targets without deleting anything' {
+        $yushangOldAppData = $env:APPDATA
+        $yushangOldLocal = $env:LOCALAPPDATA
+        $env:APPDATA = $script:YushangUnAppData
+        $env:LOCALAPPDATA = $script:YushangUnLocal
+        try {
+            $yushangOut = & (Join-Path $script:YushangWindowsDir 'uninstall.ps1') -FolderName 'YushangUninstallTest' *>&1 | Out-String
+        } finally {
+            $env:APPDATA = $yushangOldAppData
+            $env:LOCALAPPDATA = $yushangOldLocal
+        }
+
+        $yushangOut | Should -Match 'dry-run'
+        $yushangOut | Should -Match 'YushangUninstallTest'
+        Test-Path -LiteralPath (Join-Path $script:YushangUnStart 'dummy.lnk') | Should -BeTrue
+        Test-Path -LiteralPath (Join-Path $script:YushangUnBin 'dummy.cmd') | Should -BeTrue
     }
 }

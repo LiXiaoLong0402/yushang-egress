@@ -52,6 +52,7 @@ yushang-egress/
     ├── warp.ps1                        # on / off / status / check
     ├── fix-hosts.ps1                   # hosts 清理（默认 dry-run）
     ├── make-shortcuts.ps1              # 生成开始菜单入口
+    ├── uninstall.ps1                   # 卸载：清理开始菜单、包装器、Docker 代理
     └── tests/
         └── smoke.Tests.ps1             # Pester 冒烟测试
 ```
@@ -138,6 +139,29 @@ wsl -d <发行版> -- curl -s https://api.ipify.org
 ```
 
 开关原则：**目标是境外服务就开，是国内服务就关**。网银、政务、公司 VPN、国内视频、网游时关闭。
+
+---
+
+## 6.1 卸载
+
+`uninstall.ps1` 默认 dry-run，只列出将要删除的内容。确认无误后加 `-Apply` 执行。
+
+```powershell
+.\windows\uninstall.ps1                    # 预览
+.\windows\uninstall.ps1 -Apply             # 执行
+.\windows\uninstall.ps1 -Apply -PurgeBackups  # 连同 hosts 备份一起清
+```
+
+清理范围：
+
+| 目标 | 行为 |
+| --- | --- |
+| `%APPDATA%\...\Programs\WARP 出口\` | 整个目录删除（含 `.lnk` 与 `.lnk.bak`） |
+| `%LOCALAPPDATA%\yushang-egress\` | 整个目录删除（`.cmd` 包装器） |
+| `~/.docker/config.json` 的 `proxies.default` | 仅移除该项，保留其他配置，删除前自动备份 |
+| `%USERPROFILE%\yushang-egress-backup\` | **默认保留**，加 `-PurgeBackups` 才删 |
+
+**刻意不动**的项：Cloudflare WARP 应用本身、`.wslconfig`、hosts 文件。前两个可能被其他用途依赖，脚本只在末尾打印手动处理命令。
 
 ---
 

@@ -3,6 +3,17 @@
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 结构，
 版本号按 [语义化版本](https://semver.org/lang/zh-CN/) 管理。
 
+## [0.3.0] - 2026-11-30
+
+### Added
+- `windows/uninstall.ps1`：卸载脚本，默认 dry-run，`-Apply` 执行。
+  清理开始菜单入口、`.cmd` 包装器、Docker `proxies.default`；`-PurgeBackups` 可一并删除
+  hosts 备份。WARP 应用、`.wslconfig`、hosts 文件刻意不动，仅打印手动处理命令。
+- 冒烟测试新增 `uninstall dry-run`（验证预览模式不删除任何文件）与 `uninstall.ps1` 语法检查。
+
+### Changed
+- 测试总数 23：本地 23 passed / 0 skipped；模拟 GitHub Actions 21 passed / 2 skipped。
+
 ## [0.2.4] - 2026-11-30
 
 ### Fixed
