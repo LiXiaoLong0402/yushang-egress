@@ -1,0 +1,39 @@
+# yushang-egress · iOS 端 WireGuard 配置
+#
+# 适用：iPhone / iPad，WireGuard 官方 App。
+#
+# 首选方案是 Cloudflare WARP 官方客户端（App Store 搜 "1.1.1.1" 或 "WARP"），
+# 零配置、一键连接。本文件只在下面两种情况下使用：
+#   - 需要在多台设备间同步同一份配置
+#   - 需要自定义 MTU / DNS / AllowedIPs
+#
+# ---------- 私钥生成（任意一台电脑上做一次） ----------
+#   1. 下载 wgcf: https://github.com/ViRb3/wgcf/releases
+#   2. wgcf register --accept-tos
+#   3. wgcf generate
+#   4. 把生成的 wgcf-profile.conf 里的 PrivateKey / Address 填到下方
+#
+# ---------- 导入步骤 ----------
+#   1. App Store 安装 "WireGuard"
+#   2. 把 .conf 通过 AirDrop / 微信 / iCloud 传到手机，存入「文件」
+#   3. WireGuard → 右上角 + → 从文件或存档导入 → 选中该文件
+#   4. 打开开关，首次会请求添加 VPN 配置，允许
+#
+# ---------- 验证 ----------
+#   连上后 Safari 打开 https://api.ipify.org，返回 104.28.x.x 即通
+#
+# 注意：PrivateKey 属于凭据，不要提交到仓库、不要发给他人。
+
+[Interface]
+PrivateKey = <你的私钥，用 wgcf generate 生成>
+# 直接照抄 wgcf-profile.conf 里的 Address 行，形如 172.16.0.2/32, 2606:4700:.../128
+# 只想要 IPv4 时，删掉逗号后的 IPv6 段，并把下方 AllowedIPs 的 "::/0" 一并删掉
+Address = <IPv4/32>, <IPv6/128>
+DNS = 1.1.1.1, 1.0.0.1
+MTU = 1280
+
+[Peer]
+# Cloudflare WARP 公开公钥，所有用户相同，非个人凭据
+PublicKey = bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=
+AllowedIPs = 0.0.0.0/0, ::/0
+Endpoint = engage.cloudflareclient.com:2408

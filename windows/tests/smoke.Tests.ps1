@@ -1,0 +1,108 @@
+﻿#Requires -Version 5.1
+<#
+.SYNOPSIS
+    yushang-egress 冒烟测试（Pester 5+）。
+.DESCRIPTION
+    覆盖四类回归，任一失败即视为不可发布：
+      1. 全部脚本语法可解析（当前宿主 + Windows PowerShell 5.1 子进程）
+      2. hosts 劫持判定与白名单一致
+      3. 配置文件原子写入不带 BOM
+      4. 开始菜单入口可正常生成
+    本地运行:
+      Invoke-Pester ./windows/tests -Output Detailed
+#>
+
+BeforeAll {
+    $script:YushangWindowsDir = Split-Path -Parent $PSScriptRoot
+    $script:YushangRepoRoot = Split-Path -Parent $script:YushangWindowsDir
+    . (Join-Path $script:YushangWindowsDir 'lib.ps1')
+}
+
+Describe 'script syntax' {
+    It '<Name> parses in current host' -ForEach @(
+        @{ Name = 'bootstrap.ps1' }
+        @{ Name = 'warp.ps1' }
+        @{ Name = 'fix-hosts.ps1' }
+        @{ Name = 'make-shortcuts.ps1' }
+        @{ Name = 'lib.ps1' }
+    ) {
+        $yushangErrors = $null
+        $yushangTokens = $null
+        $yushangPath = Join-Path $script:YushangWindowsDir $Name
+        [void][System.Management.Automation.Language.Parser]::ParseFile($yushangPath, [ref]$yushangTokens, [ref]$yushangErrors)
+        $yushangErrors.Count | Should -Be 0
+    }
+
+    It 'all scripts parse under Windows PowerShell 5.1' {
+        $yushangPs51 = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        if (-not (Test-Path -LiteralPath $yushangPs51)) {
+            Set-ItResult -Skipped -Because 'Windows PowerShell 5.1 not available on this host'
+            return
+        }
+
+        $yushangProbe = @'
+$dir = $args[0]
+$bad = 0
+Get-ChildItem (Join-Path $dir '*.ps1') | ForEach-Object {
+    $e = $null; $t = $null
+    [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$t, [ref]$e)
+    if ($e.Count -gt 0) { $bad++ }
+}
+exit $bad
+'@
+        $yushangTmp = Join-Path $env:TEMP ('yushang-parse-' + [guid]::NewGuid().ToString('N') + '.ps1')
+        Set-Content -LiteralPath $yushangTmp -Value $yushangProbe -Encoding UTF8
+        try {
+            & $yushangPs51 -NoProfile -ExecutionPolicy Bypass -File $yushangTmp $script:YushangWindowsDir | Out-Null
+            $LASTEXITCODE | Should -Be 0
+        } finally {
+            Remove-Item -LiteralPath $yushangTmp -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+Describe 'hosts hijack detection' {
+    It 'classifies: <Line>' -ForEach @(
+        @{ Line = '127.0.0.1 localhost';              Expect = $false }
+        @{ Line = '127.0.0.1 steamcommunity.com';     Expect = $true  }
+        @{ Line = '0.0.0.0 ads.example.com';          Expect = $true  }
+        @{ Line = '::1 localhost';                    Expect = $false }
+        @{ Line = '# 127.0.0.1 example.com';          Expect = $false }
+        @{ Line = '127.0.0.1 localhost,myapp.local';  Expect = $true  }
+        @{ Line = '  0.0.0.0 pivot.example.com';      Expect = $true  }
+        @{ Line = '';                                 Expect = $false }
+    ) {
+        Test-YushangHostsHijackLine -Line $Line | Should -Be $Expect
+    }
+}
+
+Describe 'atomic write' {
+    It 'writes UTF-8 without BOM' {
+        $yushangPath = Join-Path $env:TEMP ('yushang-atomic-' + [guid]::NewGuid().ToString('N') + '.json')
+        try {
+            Write-YushangTextAtomic -Path $yushangPath -Content '{"a":1}'
+            $yushangBytes = [System.IO.File]::ReadAllBytes($yushangPath)
+            $yushangBytes.Length | Should -BeGreaterThan 0
+            $yushangIsBom = ($yushangBytes.Length -ge 3 -and $yushangBytes[0] -eq 0xEF -and $yushangBytes[1] -eq 0xBB -and $yushangBytes[2] -eq 0xBF)
+            $yushangIsBom | Should -BeFalse
+        } finally {
+            Remove-Item -LiteralPath $yushangPath -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+Describe 'shortcut generation' {
+    It 'creates six entries under a temporary APPDATA' {
+        $yushangOldAppData = $env:APPDATA
+        $yushangTempAppData = Join-Path $env:TEMP ('yushang-appdata-' + [guid]::NewGuid().ToString('N'))
+        $env:APPDATA = $yushangTempAppData
+        try {
+            & (Join-Path $script:YushangWindowsDir 'make-shortcuts.ps1') | Out-Null
+            $yushangOutDir = Join-Path $yushangTempAppData 'Microsoft\Windows\Start Menu\Programs\WARP 出口'
+            (Get-ChildItem -LiteralPath $yushangOutDir -File).Count | Should -Be 6
+        } finally {
+            $env:APPDATA = $yushangOldAppData
+            Remove-Item -LiteralPath $yushangTempAppData -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+}

@@ -1,0 +1,8 @@
+# 统一换行，避免跨平台 checkout 抖动
+* text=auto
+
+*.ps1      text eol=crlf
+*.yml      text eol=lf
+*.md       text eol=lf
+*.template text eol=lf
+*.gitignore text eol=lf

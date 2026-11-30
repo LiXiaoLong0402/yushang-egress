@@ -1,0 +1,14 @@
+[wsl2]
+# 镜像网络：WSL 与 Windows 共享 IP 与 loopback，127.0.0.1 直接可达
+# 要求 Windows 11 22H2+ / WSL 2.0+，旧系统请删除本行改用默认 NAT
+networkingMode=mirrored
+# DNS 隧道：WSL 的 DNS 走 Windows 解析栈，避免与 fake-ip / resolv.conf 冲突
+dnsTunneling=true
+# 自动继承 Windows 系统代理设置
+autoProxy=true
+firewall=true
+
+# 资源上限，按物理内存调整，建议不超过 50%
+# memory=8GB
+# processors=4
+# swap=2GB

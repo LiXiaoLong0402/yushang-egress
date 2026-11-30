@@ -1,0 +1,53 @@
+# yushang-egress · Android 端 WireGuard 配置
+#
+# 适用：Android 7.0+，WireGuard 官方 App 或第三方内核（如 NekoBox）。
+#
+# ---------- 两条路，任选其一 ----------
+#
+# A. 零配置（推荐，最省事）
+#    安装 Cloudflare WARP 官方 App，匿名注册后点一下连接即可，不需要本文件。
+#    Google Play 不可用时从官网侧载：
+#      https://1.1.1.1/         （页面内提供 Android APK 下载）
+#    侧载需在系统设置里允许"安装未知来源应用"。
+#
+# B. 使用本文件（需要固定配置时）
+#    WireGuard App 导入 .conf，适合：多设备统一配置、自定义 MTU/DNS、
+#    需要配合 Tasker 等自动化、或 WARP App 被商店限制安装。
+#
+# ---------- 私钥生成（任意一台电脑上做一次，不要两台设备共用） ----------
+#   1. 下载 wgcf: https://github.com/ViRb3/wgcf/releases
+#   2. wgcf register --accept-tos
+#   3. wgcf generate
+#   4. 把生成的 wgcf-profile.conf 里的 PrivateKey / Address 填到下方
+#   5. 每台设备单独生成一份，避免同一注册在两端同时在线被限速
+#
+# ---------- 导入步骤（Android） ----------
+#   1. 安装 WireGuard（Play Store / F-Droid / 官网 APK 均可）
+#   2. 把 .conf 文件放进手机存储的「下载」目录
+#   3. WireGuard → 右下角 + → 从文件或存档导入 → 选择该文件
+#   4. 打开开关；首次会请求 VPN 权限，允许
+#      （部分定制系统还需关闭"电池优化"对该 App 的限制，否则后台会被杀）
+#
+# ---------- 验证 ----------
+#   连上后浏览器打开 https://api.ipify.org，返回 104.28.x.x 即通
+#
+# ---------- 与 iOS 版本的差异 ----------
+#   PersistentKeepalive = 25：安卓常在移动网络与 Wi-Fi 之间切换，
+#   保持活跃包可显著降低切网后的重连等待，iOS 端不需要此项。
+#
+# 注意：PrivateKey 属于凭据，不要提交到仓库、不要发给他人。
+
+[Interface]
+PrivateKey = <你的私钥，用 wgcf generate 生成，每台设备独立一份>
+# 直接照抄 wgcf-profile.conf 里的 Address 行，形如 172.16.0.2/32, 2606:4700:.../128
+# 只想要 IPv4 时，删掉逗号后的 IPv6 段，并把下方 AllowedIPs 的 "::/0" 一并删掉
+Address = <IPv4/32>, <IPv6/128>
+DNS = 1.1.1.1, 1.0.0.1
+MTU = 1280
+
+[Peer]
+# Cloudflare WARP 公开公钥，所有用户相同，非个人凭据
+PublicKey = bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=
+AllowedIPs = 0.0.0.0/0, ::/0
+Endpoint = engage.cloudflareclient.com:2408
+PersistentKeepalive = 25
