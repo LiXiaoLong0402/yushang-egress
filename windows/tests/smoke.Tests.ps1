@@ -17,6 +17,15 @@ BeforeAll {
     $script:YushangWindowsDir = Split-Path -Parent $PSScriptRoot
     $script:YushangRepoRoot = Split-Path -Parent $script:YushangWindowsDir
     . (Join-Path $script:YushangWindowsDir 'lib.ps1')
+
+    # CI runner 默认 en-US（代码页 1252），无法编码中文，需据此决定是否跑 ANSI 用例
+    $script:YushangAnsiSupportsCjk = $false
+    try {
+        $yushangAnsi = [System.Text.Encoding]::GetEncoding([System.Globalization.CultureInfo]::CurrentCulture.TextInfo.ANSICodePage)
+        $script:YushangAnsiSupportsCjk = ($yushangAnsi.GetString($yushangAnsi.GetBytes('本机配置')) -eq '本机配置')
+    } catch {
+        $script:YushangAnsiSupportsCjk = $false
+    }
 }
 
 Describe 'script syntax' {
@@ -94,12 +103,20 @@ Describe 'atomic write' {
 
 Describe 'shortcut generation' {
     It 'creates six entries under a temporary APPDATA' {
+        $yushangComAvailable = $false
+        try { $null = New-Object -ComObject WScript.Shell; $yushangComAvailable = $true } catch { }
+        if (-not $yushangComAvailable) {
+            Set-ItResult -Skipped -Because 'WScript.Shell COM is unavailable in this session'
+            return
+        }
+
         $yushangOldAppData = $env:APPDATA
         $yushangTempAppData = Join-Path $env:TEMP ('yushang-appdata-' + [guid]::NewGuid().ToString('N'))
         $env:APPDATA = $yushangTempAppData
         try {
-            & (Join-Path $script:YushangWindowsDir 'make-shortcuts.ps1') | Out-Null
+            $yushangOutput = & (Join-Path $script:YushangWindowsDir 'make-shortcuts.ps1') *>&1 | Out-String
             $yushangOutDir = Join-Path $yushangTempAppData 'Microsoft\Windows\Start Menu\Programs\WARP 出口'
+            Test-Path -LiteralPath $yushangOutDir | Should -BeTrue -Because ('output dir missing; script said: ' + $yushangOutput)
             (Get-ChildItem -LiteralPath $yushangOutDir -File).Count | Should -Be 6
         } finally {
             $env:APPDATA = $yushangOldAppData
@@ -109,8 +126,24 @@ Describe 'shortcut generation' {
 }
 
 Describe 'hosts rewrite encoding' {
-    It 'preserves non-ASCII content and the original encoding' {
-        $yushangPath = Join-Path $TestDrive 'hosts'
+    It 'preserves non-ASCII content with a UTF-8 source' {
+        $yushangPath = Join-Path $TestDrive 'hosts-utf8'
+        $yushangUtf8 = New-Object System.Text.UTF8Encoding($false)
+        $yushangSeed = "# 本机配置`r`n127.0.0.1 hijack.example.com`r`n127.0.0.1 localhost`r`n"
+        [System.IO.File]::WriteAllText($yushangPath, $yushangSeed, $yushangUtf8)
+
+        $yushangSource = Get-YushangHostsContent -Path $yushangPath
+        $yushangKeep = @($yushangSource.Lines | Where-Object { -not (Test-YushangHostsHijackLine -Line $_) })
+        Write-YushangTextAtomic -Path $yushangPath -Content (($yushangKeep -join "`r`n") + "`r`n") -Encoding $yushangSource.Encoding
+
+        $yushangResult = [System.IO.File]::ReadAllText($yushangPath, $yushangUtf8)
+        $yushangResult | Should -Match '本机配置'
+        $yushangResult | Should -Not -Match 'hijack\.example\.com'
+        $yushangResult | Should -Match 'localhost'
+    }
+
+    It 'preserves non-ASCII content with a system ANSI source' -Skip:(-not $script:YushangAnsiSupportsCjk) {
+        $yushangPath = Join-Path $TestDrive 'hosts-ansi'
         $yushangAnsi = [System.Text.Encoding]::GetEncoding([System.Globalization.CultureInfo]::CurrentCulture.TextInfo.ANSICodePage)
         $yushangSeed = "# 本机配置`r`n127.0.0.1 hijack.example.com`r`n127.0.0.1 localhost`r`n"
         [System.IO.File]::WriteAllText($yushangPath, $yushangSeed, $yushangAnsi)
