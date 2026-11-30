@@ -97,7 +97,7 @@ Set-ExecutionPolicy -Scope Process Bypass -Force
 | hosts | `%USERPROFILE%\yushang-egress-backup\hosts.<时间戳>.bak` |
 | `.wslconfig` | `%USERPROFILE%\.wslconfig.bak.<时间戳>` |
 | Docker `config.json` | `%USERPROFILE%\.docker\config.json.bak.<时间戳>` |
-| 开始菜单入口 | 同目录 `.cmd.bak.<时间戳>` / `.lnk.bak.<时间戳>` |
+| 开始菜单入口 | `.lnk.bak.<时间戳>`（开始菜单目录）；`.cmd.bak.<时间戳>`（包装器目录） |
 
 WSL 配置生效需要重启子系统：
 
@@ -123,6 +123,19 @@ wsl -d <发行版> -- curl -s https://api.ipify.org
 ```
 
 或直接点开始菜单里的三个入口（由 `make-shortcuts.ps1` 生成）。
+
+产物分布：
+
+| 位置 | 内容 |
+| --- | --- |
+| `%APPDATA%\Microsoft\Windows\Start Menu\Programs\WARP 出口\` | 三个 `.lnk` 快捷方式 |
+| `%LOCALAPPDATA%\yushang-egress\bin\` | 三个 `.cmd` 包装器（文件名 `yushang-warp-on/off/check.cmd`） |
+
+分开的原因是 IShellLink 的路径与参数字段走 ANSI 通道，非中文代码页（如 en-US 的 1252）无法表示中文路径。把 `.cmd` 放在纯 ASCII 目录后，无论系统语言如何都能正常生成。若当前代码页连开始菜单文件夹名本身都无法表示，脚本会自动降级为 `Yushang Egress` 并打印提示，也可显式指定：
+
+```powershell
+.\make-shortcuts.ps1 -FolderName 'Yushang Egress' -BinDir 'D:\tools\yushang-bin'
+```
 
 开关原则：**目标是境外服务就开，是国内服务就关**。网银、政务、公司 VPN、国内视频、网游时关闭。
 
@@ -160,7 +173,7 @@ docker run --rm alpine:latest wget -qO- https://api.ipify.org
 
 ## 7.1 测试
 
-冒烟测试覆盖七组回归：脚本语法（当前宿主 + PS 5.1 子进程各一组）、hosts 劫持判定、无 BOM 原子写入、开始菜单生成、hosts 编码保持（UTF-8 / ANSI 各一组）、bootstrap 编排与子进程参数静态检查。
+冒烟测试覆盖七组回归：脚本语法（当前宿主 + PS 5.1 子进程各一组）、hosts 劫持判定、无 BOM 原子写入、开始菜单与包装器生成、hosts 编码保持（UTF-8 / ANSI 各一组）、bootstrap 编排与子进程参数静态检查。
 
 ```powershell
 # 首次需要安装 Pester 5

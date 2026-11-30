@@ -3,6 +3,26 @@
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 结构，
 版本号按 [语义化版本](https://semver.org/lang/zh-CN/) 管理。
 
+## [0.2.2] - 2026-11-30
+
+CI 两侧（pwsh 7 与 5.1）在 GitHub runner 上同现 `shortcut generation` 失败，
+根因为 ANSI 代码页限制，已修复。
+
+### Fixed
+- **开始菜单生成在非中文代码页下失败**：`IShellLink` 的 `TargetPath` /
+  `Arguments` / `WorkingDirectory` 走 ANSI 通道，CI runner（en-US，代码页 1252）
+  无法表示中文路径，`Save()` 抛异常。
+  - `.cmd` 包装器改放到 `%LOCALAPPDATA%\yushang-egress\bin`（纯 ASCII 路径、ASCII 文件名）。
+  - `.lnk` 的 `TargetPath` 直接指向 `.cmd`，`WorkingDirectory` 指向 bin 目录，不再传含中文的 `Arguments`。
+  - 新增 `-BinDir` 参数。
+- **文件夹名不可表示时自动降级**：检测当前 ANSI 代码页能否编码 `-FolderName`，
+  不能则改用 `Yushang Egress` 并打印提示。
+
+### Changed
+- 开始菜单目录现在只放 3 个 `.lnk`；`.cmd` 移至 `%LOCALAPPDATA%\yushang-egress\bin`。
+- 快捷方式测试改用 ASCII 目录名与临时 `-BinDir`，断言 `.lnk` = 3、`.cmd` = 3，
+  不再受宿主代码页影响。
+
 ## [0.2.1] - 2026-11-30
 
 针对架构分析报告 v2 的修复版本。两个 P0 均已在 PS 5.1 上复现并修复。

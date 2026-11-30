@@ -102,7 +102,7 @@ Describe 'atomic write' {
 }
 
 Describe 'shortcut generation' {
-    It 'creates six entries under a temporary APPDATA' {
+    It 'creates three shortcuts and three wrappers' {
         $yushangComAvailable = $false
         try { $null = New-Object -ComObject WScript.Shell; $yushangComAvailable = $true } catch { }
         if (-not $yushangComAvailable) {
@@ -112,15 +112,19 @@ Describe 'shortcut generation' {
 
         $yushangOldAppData = $env:APPDATA
         $yushangTempAppData = Join-Path $env:TEMP ('yushang-appdata-' + [guid]::NewGuid().ToString('N'))
+        $yushangTempBin = Join-Path $env:TEMP ('yushang-bin-' + [guid]::NewGuid().ToString('N'))
         $env:APPDATA = $yushangTempAppData
         try {
-            $yushangOutput = & (Join-Path $script:YushangWindowsDir 'make-shortcuts.ps1') *>&1 | Out-String
-            $yushangOutDir = Join-Path $yushangTempAppData 'Microsoft\Windows\Start Menu\Programs\WARP 出口'
-            Test-Path -LiteralPath $yushangOutDir | Should -BeTrue -Because ('output dir missing; script said: ' + $yushangOutput)
-            (Get-ChildItem -LiteralPath $yushangOutDir -File).Count | Should -Be 6
+            # 用纯 ASCII 目录名与 BinDir，避免测试受宿主 ANSI 代码页影响
+            $yushangOutput = & (Join-Path $script:YushangWindowsDir 'make-shortcuts.ps1') -FolderName 'YushangEgressTest' -BinDir $yushangTempBin *>&1 | Out-String
+            $yushangLnkDir = Join-Path $yushangTempAppData 'Microsoft\Windows\Start Menu\Programs\YushangEgressTest'
+            Test-Path -LiteralPath $yushangLnkDir | Should -BeTrue -Because ('lnk dir missing; script said: ' + $yushangOutput)
+            @(Get-ChildItem -LiteralPath $yushangLnkDir -Filter *.lnk).Count | Should -Be 3
+            @(Get-ChildItem -LiteralPath $yushangTempBin -Filter *.cmd).Count | Should -Be 3
         } finally {
             $env:APPDATA = $yushangOldAppData
             Remove-Item -LiteralPath $yushangTempAppData -Recurse -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $yushangTempBin -Recurse -Force -ErrorAction SilentlyContinue
         }
     }
 }
